@@ -9,6 +9,13 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    # Deliberately public and unauthenticated (infra/ingress-policy rule 4). This
+    # is a read-only status page: it serves JSON snapshots the `snapshot` CronJob
+    # writes to the share, holds no credentials, and opens no connection to Hi-Rez
+    # or tracker.gg. A login in front of it would protect nothing and defeat the
+    # point — a shared link anyone can open. The marker says that is a choice, not
+    # a forgotten forward-auth middleware.
+    ingress.zachd/public-unauthenticated: "true"
 spec:
   ingressClassName: {{ .Values.web.ingress.className }}
   rules:
