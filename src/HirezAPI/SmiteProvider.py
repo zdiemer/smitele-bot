@@ -21,7 +21,7 @@ from game import Game
 from god import God
 from god_types import GodId
 from item import Item
-from HirezAPI import Smite, QueueId
+from HirezAPI import Smite, QueueId, TRANSIENT_ERRORS
 
 
 # Load every player row even when an aggregate is available. Only useful for
@@ -421,7 +421,24 @@ class SmiteProvider(Smite):
         return tmp
 
     async def __should_refresh(self) -> Tuple[bool, float]:
-        current_patch = float((await self.get_patch_info())["version_string"])
+        try:
+            current_patch = float((await self.get_patch_info())["version_string"])
+        except TRANSIENT_ERRORS as error:
+            # Hi-Rez's API has gone dark for days at a time (Azure gateway
+            # 502s since 2026-12-14). Asking for the patch only decides whether
+            # to refresh gods and items; if both are cached, serve them rather
+            # than crash-loop the whole bot on startup. With no cache there is
+            # nothing to serve, so the error stands.
+            if not all(
+                os.path.exists(f) for f in (self.GODS_FILE, self.ITEMS_FILE)
+            ):
+                raise
+            print(
+                f"Hi-Rez patch check failed ({type(error).__name__}); "
+                "serving cached gods and items",
+                flush=True,
+            )
+            return (False, None)
         try:
             with open(self.SMITE_PATCH_VERSION_FILE, "r+", encoding="utf-8") as file:
                 cached_version = float(file.read())
