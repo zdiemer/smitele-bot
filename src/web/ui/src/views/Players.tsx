@@ -11,7 +11,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from '../router'
 import type { Player, Players as PlayersDoc, Smite2Player } from '../api'
-import { count, duration, percent, when } from '../format'
+import { ago, count, duration, percent, when } from '../format'
+import type { Health } from '../format'
 import { Band, Empty, Pair, Row, Rows } from '../components'
 
 /**
@@ -103,6 +104,90 @@ function onBrokenImage(fallback: string | null) {
   }
 }
 
+/**
+ * How old one game's numbers are, and why, if they are not today's.
+ *
+ * The snapshot keeps the last good roster when a refresh finds nobody (an API
+ * outage fails every lookup at once), rather than replacing real stats with a
+ * column of "not found". That makes this page honest only if it says so: the
+ * document's `generated_at` is when the job last ran, and a held-over roster
+ * can be days older than that.
+ */
+type Freshness = {
+  asOf: number | null
+  /** The roster was kept from an earlier run; this is the error that stopped the refresh. */
+  carried: string | null
+  /** The last refresh found nobody and there was nothing earlier to keep. */
+  allFailed: string | null
+  health: Health
+}
+
+function freshness(
+  asOf: number | undefined,
+  fallback: number | undefined,
+  carried: string | undefined,
+  entries: { found: boolean; error?: string }[],
+): Freshness {
+  const failed =
+    !carried && entries.length > 0 && !entries.some((entry) => entry.found)
+      ? (entries.find((entry) => entry.error)?.error ?? 'no player found')
+      : null
+  return {
+    asOf: asOf ?? fallback ?? null,
+    carried: carried ?? null,
+    allFailed: failed,
+    health: failed ? 'bad' : carried ? 'warn' : 'ok',
+  }
+}
+
+/**
+ * The error as shown on the page. aiohttp appends the request URL, and a Hi-Rez
+ * URL carries the developer id, a signature and a session; the reason is all
+ * a reader needs.
+ */
+function reason(error: string): string {
+  return error.split(', url=')[0]
+}
+
+function FreshnessNote({ of, source }: { of: Freshness; source: string }) {
+  if (of.carried) {
+    return (
+      <p className="prose">
+        {source} did not answer on the last refresh, so these are the last stats
+        it returned, from {when(of.asOf)} ({ago(of.asOf)}). <code>{reason(of.carried)}</code>
+      </p>
+    )
+  }
+  if (of.allFailed) {
+    return (
+      <p className="prose">
+        {source} did not answer for anyone on the last refresh, and there were no
+        earlier stats to fall back on. <code>{reason(of.allFailed)}</code>
+      </p>
+    )
+  }
+  return null
+}
+
+/** One line under a player's name, only when their numbers are held over. */
+function HeldOver({ of }: { of: Freshness }) {
+  if (!of.carried) return null
+  return (
+    <p className="muted" style={{ margin: 0 }}>
+      Stats from {when(of.asOf)}; the last refresh failed.
+    </p>
+  )
+}
+
+function smite1Freshness(doc: PlayersDoc): Freshness {
+  return freshness(doc.players_as_of, doc.generated_at, doc.players_carried_forward, doc.players ?? [])
+}
+
+function smite2Freshness(doc: PlayersDoc): Freshness {
+  const smite2 = doc.smite2
+  return freshness(smite2?.as_of, doc.generated_at, smite2?.carried_forward, smite2?.players ?? [])
+}
+
 export function PlayerList({ doc }: { doc: PlayersDoc }) {
   const columns = useMemo(
     () => [
@@ -125,6 +210,7 @@ export function PlayerList({ doc }: { doc: PlayersDoc }) {
     [],
   )
   const { sorted, header } = useSorted(doc.players ?? [], columns, 'matches')
+  const fresh = smite1Freshness(doc)
 
   if (!sorted.length) return <Empty>The roster snapshot is empty.</Empty>
 
@@ -134,10 +220,11 @@ export function PlayerList({ doc }: { doc: PlayersDoc }) {
           different left edges and the pair reads as a mistake. */}
       <Band
         label="Smite 1"
-        qualifier="from the Hi-Rez API · refreshed every six hours"
+        qualifier={`from the Hi-Rez API · as of ${ago(fresh.asOf)}`}
         game="smite"
-        health="ok"
+        health={fresh.health}
       >
+        <FreshnessNote of={fresh} source="Hi-Rez" />
         <div className="scroll">
           <table className="stack-sm">
             <thead>
@@ -237,10 +324,10 @@ function Smite2Roster({ doc }: { doc: PlayersDoc }) {
   const rows = smite2.players ?? []
   if (!rows.length) return null
 
-  return <Smite2Table rows={rows} />
+  return <Smite2Table rows={rows} fresh={smite2Freshness(doc)} />
 }
 
-function Smite2Table({ rows }: { rows: Smite2Player[] }) {
+function Smite2Table({ rows, fresh }: { rows: Smite2Player[]; fresh: Freshness }) {
   const columns = useMemo(
     () => [
       {
@@ -273,10 +360,11 @@ function Smite2Table({ rows }: { rows: Smite2Player[] }) {
   return (
     <Band
       label="Smite 2"
-      qualifier="SmiteSource · SmitePrime · Tracker"
+      qualifier={`SmiteSource · SmitePrime · Tracker · as of ${ago(fresh.asOf)}`}
       game="smite2"
-      health="ok"
+      health={fresh.health}
     >
+      <FreshnessNote of={fresh} source="None of the Smite 2 sources" />
       <div className="scroll">
         <table className="stack-sm">
           <thead>
@@ -364,6 +452,7 @@ export function PlayerDetail({ doc, name }: { doc: PlayersDoc; name: string }) {
             {[player.platform, player.region, player.clan].filter(Boolean).join(' · ') ||
               'Smite 1'}
           </p>
+          <HeldOver of={smite1Freshness(doc)} />
         </div>
       </div>
 
@@ -544,6 +633,7 @@ export function Smite2Detail({ doc, handle }: { doc: PlayersDoc; handle: string 
           <p className="muted" style={{ margin: 0 }}>
             Smite 2 · {player.platform} · <code>{player.handle}</code>
           </p>
+          <HeldOver of={smite2Freshness(doc)} />
         </div>
       </div>
 
