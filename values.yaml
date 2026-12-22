@@ -159,13 +159,19 @@ collector:
     limits:
       memory: 2Gi
 
-# Resumes the Hi-Rez-dependent CronJobs (collector, aggregate, Smite 1 build
-# eval) once Hi-Rez's API is healthy, after they were paused by hand for an
-# outage. Idle — no request to Hi-Rez at all — while nothing is paused. Renders
-# only when at least one of those jobs is enabled. See templates/hirez-gate.yaml.
+# Pauses the Hi-Rez-dependent CronJobs (collector, aggregate, Smite 1 build
+# eval) through a Hi-Rez outage and resumes them once the API is healthy. Costs
+# one unauthenticated ping per run while Hi-Rez is up and nothing is paused.
+# Renders only when at least one of those jobs is enabled. See
+# templates/hirez-gate.yaml.
 hirezGate:
   enabled: true
   schedule: "*/30 * * * *"
+  # How long ping must fail continuously before the jobs are paused. With the
+  # half-hour schedule, 60 means three failed checks in a row. Each gated job
+  # has a one-hour startingDeadlineSeconds, so a pause that lifts within the
+  # hour after a missed schedule still runs it.
+  pauseAfterMinutes: 60
   timeZone: "Etc/UTC"
   resources:
     requests:
