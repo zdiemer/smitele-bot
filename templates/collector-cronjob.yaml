@@ -16,6 +16,8 @@ metadata:
   name: {{ include "smitele-bot.fullname" . }}-collector
   labels:
     {{- include "smitele-bot.labels" . | nindent 4 }}
+    # Paused and resumed with Hi-Rez's API; see hirez-gate.yaml.
+    smitele.zachd/needs-hirez: "true"
 spec:
   schedule: {{ .Values.collector.schedule | quote }}
   {{- with .Values.collector.timeZone }}

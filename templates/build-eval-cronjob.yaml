@@ -32,6 +32,10 @@ metadata:
   name: {{ include "smitele-bot.fullname" $ }}-{{ $eval.name }}
   labels:
     {{- include "smitele-bot.labels" $ | nindent 4 }}
+    {{- if $eval.needsHirez }}
+    # Paused and resumed with Hi-Rez's API; see hirez-gate.yaml.
+    smitele.zachd/needs-hirez: "true"
+    {{- end }}
 spec:
   schedule: {{ $eval.schedule | quote }}
   {{- with $eval.timeZone }}
