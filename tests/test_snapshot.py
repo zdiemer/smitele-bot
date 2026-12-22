@@ -671,3 +671,97 @@ class TestRosterPrivacy:
         assert list(roster.SMITE_USERNAMES) == sorted(
             roster.DISCORD_TO_SMITE.values(), key=str.lower
         )
+
+
+# --- players.json carry-forward ----------------------------------------------
+#
+# An outage makes every lookup in a game fail at once. The partial-beats-stale
+# rule must not stretch to "nothing beats something": a game with zero players
+# found keeps the last good roster, marked, rather than fourteen "not found"s.
+
+def _players_doc(at, smite1, smite2, skipped=None):
+    return {
+        "version": 1,
+        "generated_at": at,
+        "players": smite1,
+        "smite2": {"skipped": skipped, "players": smite2},
+    }
+
+
+GOOD1 = [{"name": "alpha", "found": True, "level": 300}, {"name": "beta", "found": False}]
+GOOD2 = [{"id": "steam:1", "found": True}]
+DOWN1 = [{"name": "alpha", "found": False, "error": "ContentTypeError: 502"},
+         {"name": "beta", "found": False, "error": "ContentTypeError: 502"}]
+DOWN2 = [{"id": "steam:1", "found": False, "error": "Unavailable: all sources"}]
+
+
+def test_carry_forward_writes_a_partial_run_as_built():
+    new = _players_doc(200.0, [{"name": "alpha", "found": True, "level": 301}, DOWN1[1]], GOOD2)
+    out = snapshot.carry_forward(new, _players_doc(100.0, GOOD1, GOOD2))
+
+    assert out["players"][0]["level"] == 301
+    assert out["players_as_of"] == 200.0
+    assert "players_carried_forward" not in out
+    assert out["smite2"]["as_of"] == 200.0
+    assert "carried_forward" not in out["smite2"]
+
+
+def test_carry_forward_keeps_the_last_good_smite1_roster_in_an_outage():
+    out = snapshot.carry_forward(_players_doc(200.0, DOWN1, GOOD2), _players_doc(100.0, GOOD1, GOOD2))
+
+    assert out["players"] == GOOD1
+    assert out["players_as_of"] == 100.0
+    assert out["players_carried_forward"] == "ContentTypeError: 502"
+    # The other game is judged on its own run.
+    assert out["smite2"]["as_of"] == 200.0
+    assert out["generated_at"] == 200.0
+
+
+def test_carry_forward_keeps_the_last_good_smite2_section():
+    out = snapshot.carry_forward(_players_doc(200.0, GOOD1, DOWN2), _players_doc(100.0, GOOD1, GOOD2))
+
+    assert out["smite2"]["players"] == GOOD2
+    assert out["smite2"]["as_of"] == 100.0
+    assert out["smite2"]["carried_forward"] == "Unavailable: all sources"
+
+
+def test_carry_forward_keeps_the_original_age_across_repeated_failures():
+    first = snapshot.carry_forward(_players_doc(200.0, DOWN1, DOWN2), _players_doc(100.0, GOOD1, GOOD2))
+    second = snapshot.carry_forward(_players_doc(300.0, DOWN1, DOWN2), json.loads(json.dumps(first)))
+
+    assert second["players"] == GOOD1
+    assert second["players_as_of"] == 100.0
+    assert second["smite2"]["as_of"] == 100.0
+
+
+def test_carry_forward_with_nothing_good_to_keep_writes_the_failure():
+    out = snapshot.carry_forward(_players_doc(200.0, DOWN1, DOWN2), None)
+
+    assert out["players"] == DOWN1
+    assert "players_carried_forward" not in out
+    blank = snapshot.carry_forward(_players_doc(300.0, DOWN1, DOWN2), out)
+    assert blank["players"] == DOWN1
+
+
+def test_carry_forward_does_not_revive_a_removed_smite2_roster():
+    new = _players_doc(200.0, GOOD1, [], skipped=snapshot.NO_SMITE2_ROSTER)
+    out = snapshot.carry_forward(new, _players_doc(100.0, GOOD1, GOOD2))
+
+    assert out["smite2"]["players"] == []
+    assert "carried_forward" not in out["smite2"]
+
+
+def test_carry_forward_revives_smite2_after_a_crashed_provider():
+    new = _players_doc(200.0, GOOD1, [], skipped="ConnectionError: refused")
+    out = snapshot.carry_forward(new, _players_doc(100.0, GOOD1, GOOD2))
+
+    assert out["smite2"]["players"] == GOOD2
+    assert out["smite2"]["carried_forward"] == "ConnectionError: refused"
+
+
+def test_read_previous_tolerates_missing_and_corrupt_files(tmp_path):
+    assert snapshot.read_previous(str(tmp_path), "players.json") is None
+    (tmp_path / "players.json").write_text("{not json")
+    assert snapshot.read_previous(str(tmp_path), "players.json") is None
+    (tmp_path / "players.json").write_text('["a list"]')
+    assert snapshot.read_previous(str(tmp_path), "players.json") is None

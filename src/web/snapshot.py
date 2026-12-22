@@ -75,6 +75,7 @@ SCHEMA_VERSION = 1
 
 STATUS_FILE = "status.json"
 PLAYERS_FILE = "players.json"
+NO_SMITE2_ROSTER = "no Smite 2 roster configured"
 STATS_FILE = "stats.json"
 
 # How many gods to name in the breakdown. The tail is a long thin line of gods
@@ -1031,7 +1032,7 @@ async def smite2_player(provider, entry: str) -> Dict[str, Any]:
 async def build_smite2_players() -> Dict[str, Any]:
     """Refresh all providers; a Tracker pause must not suppress other sites."""
     if not roster.DISCORD_TO_SMITE2:
-        return {"skipped": "no Smite 2 roster configured", "players": []}
+        return {"skipped": NO_SMITE2_ROSTER, "players": []}
 
     from smite2.provider import Smite2Provider  # noqa: PLC0415
 
@@ -1110,6 +1111,87 @@ async def build_players() -> Dict[str, Any]:
     }
 
 
+def _found(entries: Any) -> int:
+    return sum(1 for p in entries or [] if isinstance(p, dict) and p.get("found"))
+
+
+def _first_error(entries: Any, fallback: Optional[str]) -> str:
+    for entry in entries or []:
+        if isinstance(entry, dict) and entry.get("error"):
+            return str(entry["error"])
+    return fallback or "no player found"
+
+
+def carry_forward(
+    document: Dict[str, Any], previous: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Keep the last good roster for a game whose every lookup just failed.
+
+    build_players keeps a partial result on purpose — one bad lookup out of
+    fourteen must not cost the other thirteen, and a partial file beats
+    yesterday's whole one. But the limit of that rule is a run where *nothing*
+    was found, and that is exactly what an outage produces: Hi-Rez's API went
+    dark in December 2026 and every six hours this replaced fourteen players'
+    stats with fourteen "not found"s, so the page lost the data it is for.
+
+    So each game is judged on its own. Smite 1 rides on Hi-Rez and Smite 2 on
+    tracker.gg-derived sites, and either can be down while the other is fine.
+    A game with at least one player found is written as built. A game with none
+    found keeps the previous file's section, if that had any, marked with
+    `carried_forward` (why) and keeping its original `as_of`, so a second run
+    in the same outage does not launder week-old numbers into today's.
+
+    `as_of` is per game for that reason: the document's `generated_at` says when
+    this job last ran, which is no longer the same thing as how old the numbers
+    are.
+
+    An empty roster is not an outage. Smite 2 with no roster configured is
+    written as skipped rather than revived from an older file.
+    """
+    now = document.get("generated_at")
+    previous = previous if isinstance(previous, dict) else {}
+    previous_time = previous.get("generated_at")
+
+    # Smite 1: the top-level "players" list.
+    document["players_as_of"] = now
+    old_players = previous.get("players")
+    if document.get("players") and not _found(document["players"]) and _found(old_players):
+        reason = _first_error(document["players"], None)
+        document["players"] = old_players
+        document["players_as_of"] = previous.get("players_as_of", previous_time)
+        document["players_carried_forward"] = reason
+
+    # Smite 2: a section with its own players list.
+    smite2 = document.get("smite2") or {}
+    old_smite2 = previous.get("smite2")
+    configured = smite2.get("skipped") != NO_SMITE2_ROSTER
+    if (
+        configured
+        and not _found(smite2.get("players"))
+        and isinstance(old_smite2, dict)
+        and _found(old_smite2.get("players"))
+    ):
+        reason = _first_error(smite2.get("players"), smite2.get("skipped"))
+        carried = dict(old_smite2)
+        carried["as_of"] = old_smite2.get("as_of", previous_time)
+        carried["carried_forward"] = reason
+        document["smite2"] = carried
+    elif isinstance(document.get("smite2"), dict):
+        document["smite2"]["as_of"] = now
+
+    return document
+
+
+def read_previous(directory: str, name: str) -> Optional[Dict[str, Any]]:
+    """The file this run is about to replace, or None if there is no usable one."""
+    try:
+        with open(os.path.join(directory, name), encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return document if isinstance(document, dict) else None
+
+
 def write(directory: str, name: str, document: Dict[str, Any]) -> str:
     """Atomically, because serve.py reads this file without coordinating."""
     os.makedirs(directory, exist_ok=True)
@@ -1136,10 +1218,18 @@ async def run(args) -> int:
         return 0
 
     if args.players:
-        document = await build_players()
+        document = carry_forward(
+            await build_players(), read_previous(directory, PLAYERS_FILE)
+        )
         target = write(directory, PLAYERS_FILE, document)
-        found = sum(1 for p in document["players"] if p.get("found"))
+        found = _found(document["players"])
         print(f"Wrote {target} — {found}/{len(document['players'])} players", flush=True)
+        for game, reason in (
+            ("Smite 1", document.get("players_carried_forward")),
+            ("Smite 2", (document.get("smite2") or {}).get("carried_forward")),
+        ):
+            if reason:
+                print(f"snapshot: kept the previous {game} roster; every lookup failed: {reason}", flush=True)
         return 0
 
     document = await build_status()
