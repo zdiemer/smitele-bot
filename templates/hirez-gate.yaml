@@ -1,0 +1,169 @@
+{{- /*
+The CronJobs that cannot run without Hi-Rez's API. Each carries the
+smitele.zachd/needs-hirez label, and these names
+are the only ones the gate's Role may patch.
+
+Smite 2's jobs read tracker.gg-derived sources, not Hi-Rez, so they are absent.
+The trainer and the snapshots run from what is already on the share.
+*/ -}}
+{{- $fullname := include "smitele-bot.fullname" . -}}
+{{- $gated := list -}}
+{{- if .Values.collector.enabled }}{{ $gated = append $gated (printf "%s-collector" $fullname) }}{{ end -}}
+{{- if .Values.aggregate.enabled }}{{ $gated = append $gated (printf "%s-aggregate" $fullname) }}{{ end -}}
+{{- range $game, $eval := .Values.buildEval }}
+{{- if and $eval.enabled $eval.needsHirez }}{{ $gated = append $gated (printf "%s-%s" $fullname $eval.name) }}{{ end -}}
+{{- end -}}
+{{- if and .Values.hirezGate.enabled $gated }}
+{{/*
+Resumes the Hi-Rez-dependent CronJobs once Hi-Rez's API is healthy again.
+
+It never pauses anything. When Hi-Rez goes down, pause the jobs by hand, with
+the annotation that marks them as the gate's to resume:
+
+{{- range $gated }}
+  kubectl -n {{ $.Release.Namespace }} patch cronjob {{ . }} --type=merge -p '{"metadata":{"annotations":{"smitele.zachd/paused-for":"hirez-api"}},"spec":{"suspend":true}}'
+{{- end }}
+
+Nothing in this chart sets `suspend` on those CronJobs, so helm's three-way
+merge leaves a pause in place across upgrades. The script (files/hirez_gate.py)
+explains the probe and why "still down" is a success.
+
+Needs the Kubernetes API, which infra/application-isolation's egress policy
+grants only to this component (extraEgress smitele-hirez-gate-api).
+
+Manual run:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ $fullname }}-hirez-gate smitele-hirez-gate-manual
+*/}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fullname }}-hirez-gate
+  labels:
+    {{- include "smitele-bot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: hirez-gate
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-hirez-gate
+  labels:
+    {{- include "smitele-bot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: hirez-gate
+rules:
+  # list cannot be narrowed by name; it reads the label selector and nothing else.
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames:
+      {{- toYaml $gated | nindent 6 }}
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-hirez-gate
+  labels:
+    {{- include "smitele-bot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: hirez-gate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-hirez-gate
+subjects:
+  - kind: ServiceAccount
+    name: {{ $fullname }}-hirez-gate
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-hirez-gate
+  labels:
+    {{- include "smitele-bot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: hirez-gate
+data:
+  hirez_gate.py: |
+    {{- .Files.Get "files/hirez_gate.py" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}-hirez-gate
+  labels:
+    {{- include "smitele-bot.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.hirezGate.schedule | quote }}
+  {{- with .Values.hirezGate.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # A failure here is the gate itself being broken; retrying in the same
+      # minute will not fix RBAC or a policy, and the next run is 30 minutes off.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            {{- include "smitele-bot.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: hirez-gate
+          annotations:
+            checksum/script: {{ .Files.Get "files/hirez_gate.py" | sha256sum }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ $fullname }}-hirez-gate
+          {{- include "smitele-bot.imagePullSecrets" . | nindent 10 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: hirez-gate
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["python", "-B", "/gate/hirez_gate.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                # The two Hi-Rez credentials only; the gate has no use for the
+                # Discord token that smitele-bot.credentialEnv would also hand it.
+                - name: SMITELE_HIREZ_DEV_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $fullname }}
+                      key: hirezDevId
+                - name: SMITELE_HIREZ_AUTH_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $fullname }}
+                      key: hirezAuthKey
+              volumeMounts:
+                - name: script
+                  mountPath: /gate
+                  readOnly: true
+              resources:
+                {{- toYaml .Values.hirezGate.resources | nindent 16 }}
+          volumes:
+            - name: script
+              configMap:
+                name: {{ $fullname }}-hirez-gate
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

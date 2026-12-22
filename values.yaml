@@ -159,6 +159,21 @@ collector:
     limits:
       memory: 2Gi
 
+# Resumes the Hi-Rez-dependent CronJobs (collector, aggregate, Smite 1 build
+# eval) once Hi-Rez's API is healthy, after they were paused by hand for an
+# outage. Idle — no request to Hi-Rez at all — while nothing is paused. Renders
+# only when at least one of those jobs is enabled. See templates/hirez-gate.yaml.
+hirezGate:
+  enabled: true
+  schedule: "*/30 * * * *"
+  timeZone: "Etc/UTC"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
 # Recovering a gap in the corpus, a slice at a time.
 #
 # The window that matters is SHORT, and it is not the one the API advertises.
@@ -294,6 +309,9 @@ buildEval:
   smite:
     enabled: false
     name: buildeval
+    # Opens a Hi-Rez session to read the patch, so it fails with Hi-Rez down.
+    # Labels the CronJob for hirezGate to resume.
+    needsHirez: true
     # 12:40 UTC. After the 10:10 aggregate has finished with the share, and well
     # clear of the 09:20 collector.
     schedule: "40 12 * * *"
