@@ -15,18 +15,20 @@ The trainer and the snapshots run from what is already on the share.
 {{- end -}}
 {{- if and .Values.hirezGate.enabled $gated }}
 {{/*
-Resumes the Hi-Rez-dependent CronJobs once Hi-Rez's API is healthy again.
+Pauses the Hi-Rez-dependent CronJobs when Hi-Rez's API has been down for
+hirezGate.pauseAfterMinutes, and resumes them once it is healthy again. The
+script (files/hirez_gate.py) explains the probes, the threshold, and why
+"still down" is a success.
 
-It never pauses anything. When Hi-Rez goes down, pause the jobs by hand, with
-the annotation that marks them as the gate's to resume:
+The outage start is an annotation on this CronJob, smitele.zachd/hirez-down-since.
+Nothing in this chart sets `suspend` on the gated CronJobs or annotations on
+this one, so helm's three-way merge leaves the gate's state alone on upgrade.
+
+To pause by hand, with the annotation that lets the gate resume it:
 
 {{- range $gated }}
   kubectl -n {{ $.Release.Namespace }} patch cronjob {{ . }} --type=merge -p '{"metadata":{"annotations":{"smitele.zachd/paused-for":"hirez-api"}},"spec":{"suspend":true}}'
 {{- end }}
-
-Nothing in this chart sets `suspend` on those CronJobs, so helm's three-way
-merge leaves a pause in place across upgrades. The script (files/hirez_gate.py)
-explains the probe and why "still down" is a success.
 
 Needs the Kubernetes API, which infra/application-isolation's egress policy
 grants only to this component (extraEgress smitele-hirez-gate-api).
@@ -56,8 +58,10 @@ rules:
     verbs: ["list"]
   - apiGroups: ["batch"]
     resources: ["cronjobs"]
+    # The gated CronJobs, to pause and resume, and the gate's own CronJob, which
+    # holds the outage start between runs.
     resourceNames:
-      {{- toYaml $gated | nindent 6 }}
+      {{- toYaml (append $gated (printf "%s-hirez-gate" $fullname)) | nindent 6 }}
     verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -148,6 +152,10 @@ spec:
                     secretKeyRef:
                       name: {{ $fullname }}
                       key: hirezAuthKey
+                - name: SMITELE_GATE_CRONJOB
+                  value: {{ $fullname }}-hirez-gate
+                - name: SMITELE_GATE_PAUSE_AFTER_MINUTES
+                  value: {{ .Values.hirezGate.pauseAfterMinutes | quote }}
               volumeMounts:
                 - name: script
                   mountPath: /gate
