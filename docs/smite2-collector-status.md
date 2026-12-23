@@ -1,7 +1,16 @@
-# Smite 2 collector: upstream access blocked
+# Smite 2 collector: multi-source collection
 
-As of 2026-10-18, the scheduled collector is suspended. Collection has **not**
-been restored. Existing match data and aggregation remain available.
+Scheduled collection was restored in release 1.12.4 (2026-10-19). The nightly
+CronJob runs `collect_sources.py` at 02:40 UTC against SmitePrime, SmiteSource
+and tracker.gg. Each provider keeps its own refusal state, so a 403 from one
+pauses only that provider ("Application migration and independent workers"
+below). tracker.gg was still refusing on October 19. The sections below record
+how collection got here.
+
+## October 18: upstream access blocked
+
+On 2026-10-18 the scheduled Tracker collector was suspended. Existing match data
+and aggregation stayed available.
 
 The October 18 run created browser clearance successfully, but the leaderboard
 endpoint returned HTTP 403 twice and the collector exited without new matches.
@@ -17,9 +26,10 @@ failed scheduled runs. `enabled` still controls whether the CronJob exists at
 all. Suspension does not stop an already running Job or prevent manually
 created Jobs; do not use manual runs as an automatic retry mechanism.
 
-To restore collection, first obtain working upstream access or implement a
-replacement data source. Verify a bounded collection run writes valid new match
-rows before setting `smite2.collector.suspend: false` and deploying the chart.
+Restoring collection required working upstream access or a replacement data
+source, and a bounded collection run that wrote valid new match rows, before
+`smite2.collector.suspend: false` was set and the chart deployed. The
+replacement sources below are what did it.
 The one-hour starting deadline prevents replaying a backlog of old schedules.
 
 Do not delete the corpus, cached clearance, or failure records to address this
