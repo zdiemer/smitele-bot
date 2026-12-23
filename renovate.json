@@ -3,8 +3,8 @@
   "extends": [
     "github>zdiemer/selfhosted//renovate/default"
   ],
-  "description": "Pipfile ~= ranges + Pipfile.lock (enforced by pipenv install --deploy) already give reproducible builds; pinning ranges on top is churn. The fleet preset's rangeStrategy: pin is overridden here.",
-  "rangeStrategy": "preserve",
+  "description": "Pipfile ~= ranges + Pipfile.lock (enforced by pipenv install --deploy) already give reproducible builds; pinning ranges on top is churn. The fleet preset's rangeStrategy: pin is overridden with replace, which keeps the ranges and only rewrites one when a release falls outside it.",
+  "rangeStrategy": "replace",
   "packageRules": [
     {
       "description": "Python image follows Pipfile requires and the ML dependency lock; runtime migrations must update all derived images together",
