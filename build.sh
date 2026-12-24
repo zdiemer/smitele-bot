@@ -24,7 +24,7 @@ if [[ "$CHART_APPVERSION" != "$TAG" ]]; then
   echo "WARN: Chart.yaml appVersion (${CHART_APPVERSION}) != values.yaml image.tag (${TAG})" >&2
 fi
 
-if command -v docker >/dev/null; then
+if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   echo "==> Building ${IMAGE} (docker)"
   docker build -t "${IMAGE}" "${HERE}"
   echo "==> Pushing ${IMAGE}"
@@ -59,7 +59,7 @@ if [[ "${SKIP_TRAINER:-0}" != "1" ]]; then
   TRAINER_REPO="$(awk '/^[[:space:]]*repository:[[:space:]]*.*smitele-bot-trainer/{print $2; exit}' "${HERE}/values.yaml" | tr -d '"')"
   TRAINER_IMAGE="${TRAINER_REPO:-registry.zachd.duckdns.org/zdiemer/smitele-bot-trainer}:${TAG}"
 
-  if command -v docker >/dev/null; then
+  if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     echo "==> Building ${TRAINER_IMAGE} (docker)"
     docker build -f "${HERE}/Dockerfile.train" \
       --build-arg "BASE_IMAGE=${REPO}" --build-arg "BASE_TAG=${TAG}" \
@@ -87,7 +87,7 @@ if [[ "${SKIP_S2COLLECTOR:-0}" != "1" ]]; then
   S2_REPO="$(awk -F'"' '/smitele-bot-s2collector/{print $0}' "${HERE}/values.yaml" | awk '{print $2}' | tr -d '"')"
   S2_IMAGE="${S2_REPO:-registry.zachd.duckdns.org/zdiemer/smitele-bot-s2collector}:${TAG}"
 
-  if command -v docker >/dev/null; then
+  if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     echo "==> Building ${S2_IMAGE} (docker)"
     docker build -f "${HERE}/Dockerfile.s2collector" \
       --build-arg "BASE_IMAGE=${REPO}" --build-arg "BASE_TAG=${TAG}" \
@@ -115,7 +115,7 @@ if [[ "${SKIP_WEB:-0}" != "1" ]]; then
   WEB_REPO="$(awk -F'"' '/smitele-bot-web/{print $0}' "${HERE}/values.yaml" | awk '{print $2}' | tr -d '"')"
   WEB_IMAGE="${WEB_REPO:-registry.zachd.duckdns.org/zdiemer/smitele-bot-web}:${TAG}"
 
-  if command -v docker >/dev/null; then
+  if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     echo "==> Building ${WEB_IMAGE} (docker)"
     docker build -f "${HERE}/Dockerfile.web" \
       --build-arg "BASE_IMAGE=${REPO}" --build-arg "BASE_TAG=${TAG}" \
