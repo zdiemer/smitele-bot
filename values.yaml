@@ -79,7 +79,10 @@ bot:
   resources:
     requests:
       cpu: 100m
-      memory: 512Mi
+      # Loading the aggregate (see the limit) makes ~2.4Gi resident the steady
+      # state; 1.87Gi measured 2026-12-25. The live Deployment was running with
+      # a 1Gi request that no commit records.
+      memory: 2560Mi
     limits:
       # The aggregate is loaded whole at startup: 18.2M build groups over a
       # 250-day corpus is ~2.4Gi resident. 2Gi OOM-looped the bot the moment
