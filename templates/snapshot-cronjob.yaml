@@ -118,6 +118,17 @@ spec:
                   value: {{ printf "%s/state" $root.Values.snapshot.dir | quote }}
                 - name: SMITELE_CACHE_DIR
                   value: /tmp/cache
+                {{/*
+                  --stats reads thousands of files on eight threads. Arrow's
+                  default allocator and glibc's per-thread arenas both keep what
+                  they free, which took a full pass to 641MB and an OOM kill at
+                  the 512Mi limit. With these two it peaks under 300MB, at the
+                  same speed (2026-12-29).
+                */}}
+                - name: ARROW_DEFAULT_MEMORY_POOL
+                  value: system
+                - name: MALLOC_ARENA_MAX
+                  value: "2"
                 - name: SMITELE_S2_MATCH_DATA_DIR
                   value: /matchdata/smite2/output
                 - name: SMITELE_S2_MATCH_ARCHIVE_DIR
