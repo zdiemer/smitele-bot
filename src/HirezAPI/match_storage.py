@@ -140,8 +140,14 @@ def read_frame_columns(path: str, columns: Iterable[str]) -> pd.DataFrame:
 
     if path.endswith(SUFFIX):
         def read():
-            available = set(pq.read_schema(path).names)
-            return pd.read_parquet(path, columns=[c for c in wanted if c in available])
+            # One open for both the schema and the data. On the SMB share the
+            # round trips are the cost of a small read: asking for the schema
+            # and then calling pd.read_parquet, which opens the file again
+            # through the dataset reader, took about twice as long per file.
+            with pq.ParquetFile(path) as file:
+                available = set(file.schema_arrow.names)
+                table = file.read(columns=[c for c in wanted if c in available])
+            return table.to_pandas()
 
         frame = _with_retry(read, path)
     else:

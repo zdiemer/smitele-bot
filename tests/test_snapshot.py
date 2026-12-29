@@ -482,6 +482,45 @@ class TestMatchesPerDay:
             "queues": [],
         }
 
+    def test_one_unreadable_file_costs_only_its_own_day(self, tmp_path, capsys):
+        self._write(tmp_path, "2026-08-01", [("a", 426)])
+        with open(tmp_path / "match_details_2026-08-03.json", "w") as file:
+            file.write("not json")
+        self._write(tmp_path, "2026-08-04", [("d", 426)])
+
+        result = snapshot.matches_per_day(str(tmp_path), str(tmp_path), str)
+
+        assert [row["date"] for row in result["all"]] == ["2026-08-01", "2026-08-04"]
+        assert "could not read" in capsys.readouterr().out
+
+    def test_a_day_split_across_files_is_summed(self, tmp_path):
+        # The archive stores big days as `.partNNN` files, and more of them than
+        # there are readers.
+        pd = pytest.importorskip("pandas")
+        for part in range(snapshot.CORPUS_READERS * 3):
+            pd.DataFrame(
+                [(f"m{part}", 426)] * 10, columns=["Match", "match_queue_id"]
+            ).to_parquet(
+                tmp_path / f"match_details_2026-08-01.part{part:03d}.parquet"
+            )
+
+        result = snapshot.matches_per_day(str(tmp_path), str(tmp_path), str)
+
+        expected = [{"date": "2026-08-01", "matches": snapshot.CORPUS_READERS * 3}]
+        assert result["all"] == expected
+        assert result["by_queue"] == {"426": expected}
+
+    def test_a_file_missing_the_queue_column_still_counts(self, tmp_path):
+        pd = pytest.importorskip("pandas")
+        pd.DataFrame({"Match": ["a", "a", "b"]}).to_parquet(
+            tmp_path / "match_details_2026-08-01.parquet"
+        )
+
+        result = snapshot.matches_per_day(str(tmp_path), str(tmp_path), str)
+
+        assert result["all"] == [{"date": "2026-08-01", "matches": 2}]
+        assert result["by_queue"] == {}
+
     def test_a_file_without_a_date_in_its_name_is_skipped(self, tmp_path):
         pd = pytest.importorskip("pandas")
         pd.DataFrame([("a", 426)], columns=["Match", "match_queue_id"]).to_parquet(

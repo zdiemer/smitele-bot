@@ -51,7 +51,8 @@ import json
 import os
 import sys
 import time
-from typing import Any, Callable, Dict, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "HirezAPI"))
@@ -442,20 +443,47 @@ def stats_section(game: Game, model_dir: str, names, icon=None) -> Dict[str, Any
     }
 
 
+# Nearly all of a file's read time is waiting on the SMB share, so reads overlap
+# well: 70 ms/file one at a time against 10 ms/file at eight (2026-12-29).
+CORPUS_READERS = 8
+
+
+def _count_matches(path: str) -> Optional[Tuple[int, Dict[Any, int]]]:
+    """One corpus file's distinct matches, in total and by queue.
+
+    Counts rather than the frame, so that the frames of thousands of files are
+    never held at once. None when the file is unreadable or has nothing in it.
+    """
+    try:
+        frame = match_storage.read_frame_columns(path, ["Match", "match_queue_id"])
+    except Exception as error:  # noqa: BLE001
+        print(f"snapshot: could not read {path}: {error}", flush=True)
+        return None
+    if frame.empty or "Match" not in frame.columns:
+        return None
+
+    unique = frame.drop_duplicates(subset="Match")
+    return int(len(unique)), {
+        queue_id: int(count)
+        for queue_id, count in unique["match_queue_id"].value_counts().items()
+    }
+
+
 def matches_per_day(corpus_dir: str, archive_dir: str, queue_name) -> Dict[str, Any]:
     """Smite 2's collected matches per day, in total and per queue.
 
     Read from the corpus rather than from `seen_matches.parquet`, which knows
     the day but not the mode. Two columns per file and the date comes from the
-    filename, so this is 78 small reads rather than a scan — and the rows are
+    filename, so this is small reads rather than a scan — and the rows are
     per *player*, so each file is deduplicated on match id before counting or
     every match would count ten times.
 
-    Affordable for both games, which was worth measuring rather than assuming:
-    Smite 1 is 3,308 files but a two-column Parquet read never touches the rest
-    of the file, and a full pass measured **31 ms/file — 1.7 minutes**. The
-    aggregate job takes three hours over the same corpus because it reads twenty
-    columns and folds a running total; this reads two and counts.
+    Affordable for both games only because the reads overlap. A two-column
+    Parquet read never touches the rest of the file, but every file still costs
+    its round trips to the share: one at a time, 4,300 files took 11 minutes and
+    then ran past the job's 15-minute deadline (2026-12-29). The aggregate job
+    takes three hours over the same corpus because it reads twenty columns and
+    folds a running total; this reads two and counts.
     """
     found = match_storage.corpus_paths(corpus_dir, archive_dir)
     if not found:
@@ -464,25 +492,23 @@ def matches_per_day(corpus_dir: str, archive_dir: str, queue_name) -> Dict[str, 
     totals: Dict[str, int] = {}
     per_queue: Dict[str, Dict[str, int]] = {}
 
-    for path in found:
-        date = _day_from(os.path.basename(path))
-        if not date:
-            continue
-        try:
-            frame = match_storage.read_frame_columns(
-                path, ["Match", "match_queue_id"]
-            )
-        except Exception as error:  # noqa: BLE001
-            print(f"snapshot: could not read {path}: {error}", flush=True)
-            continue
-        if frame.empty or "Match" not in frame.columns:
-            continue
-
-        unique = frame.drop_duplicates(subset="Match")
-        totals[date] = totals.get(date, 0) + int(len(unique))
-        for queue_id, count_ in unique["match_queue_id"].value_counts().items():
-            bucket = per_queue.setdefault(str(queue_id), {})
-            bucket[date] = bucket.get(date, 0) + int(count_)
+    dated = [
+        (date, path)
+        for path in found
+        if (date := _day_from(os.path.basename(path)))
+    ]
+    # map() yields in the order given, so the output does not depend on which
+    # read happened to finish first.
+    with ThreadPoolExecutor(max_workers=CORPUS_READERS) as pool:
+        counted = pool.map(_count_matches, [path for _, path in dated])
+        for (date, _), counts in zip(dated, counted):
+            if counts is None:
+                continue
+            matches, by_queue = counts
+            totals[date] = totals.get(date, 0) + matches
+            for queue_id, count in by_queue.items():
+                bucket = per_queue.setdefault(str(queue_id), {})
+                bucket[date] = bucket.get(date, 0) + count
 
     def series(counts: Dict[str, int]) -> List[Dict[str, Any]]:
         return [
