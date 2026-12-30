@@ -99,3 +99,18 @@ def test_every_class_a_view_renders_has_a_rule(view):
     missing = sorted(name for name in used if name not in defined)
 
     assert not missing, f"{view} renders classes with no CSS rule: {missing}"
+
+
+def test_players_page_says_how_old_each_roster_is():
+    """The snapshot keeps the last good roster through an outage (1.12.9).
+
+    That is only honest if the page says so: without these, held-over stats
+    from a week ago render exactly like this morning's.
+    """
+    with open(os.path.join(UI, "views", "Players.tsx"), encoding="utf-8") as handle:
+        source = handle.read()
+
+    for field in ("players_as_of", "players_carried_forward", "as_of", "carried_forward"):
+        assert field in source, field
+    # The raw error carries the Hi-Rez request URL (dev id, signature, session).
+    assert "split(', url=')" in source

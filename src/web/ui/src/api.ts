@@ -295,11 +295,22 @@ export type Players = {
   generated_at: number
   stale_seconds: number | null
   players: Player[]
+  /**
+   * When the Smite 1 numbers are from. Equal to `generated_at` unless the last
+   * run found nobody and kept the previous roster. Absent before 1.12.9.
+   */
+  players_as_of?: number
+  /** Set when the Smite 1 roster was kept from an earlier run: the error that made every lookup fail. */
+  players_carried_forward?: string
   smite2?: {
     /** Why there is no Smite 2 data, when there isn't. Null means it ran. */
     skipped: string | null
     reason?: string
     until?: number
     players: Smite2Player[]
+    /** As `players_as_of`, for Smite 2. */
+    as_of?: number
+    /** As `players_carried_forward`, for Smite 2. */
+    carried_forward?: string
   }
 }
