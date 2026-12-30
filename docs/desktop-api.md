@@ -129,11 +129,8 @@ mean an endpoint that builds a fake command line. The right move is a typed
 entry point next to it that both the cog and the API call, rather than the API
 calling the cog's front door.
 
-**The desktop side is greenfield.** `src/BuildOverlay/BuildOverlay.py` is a
-58-line stub that does not run — its `from ..SmiteBot.god_builder import
-GodBuilder` is an invalid relative import outside a package, and `GodBuilder()`
-is called with no arguments. There is no OCR, no screen capture, and no
-dependency on either anywhere in the repo. Treat it as deleted.
+**The desktop side is greenfield.** There is no OCR, no screen capture, and no
+dependency on either anywhere in the repo.
 
 **Smite 2 has no aggregate worth ranking from yet.** The corpus is crawled from
 tracker.gg a page at a time; until it is deep enough, Smite 2 answers come from
