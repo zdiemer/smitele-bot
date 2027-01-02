@@ -14,7 +14,7 @@ py-cord = "~=2.8.1"
 numpy = "~=1.26.4"
 six = "~=1.17.0"
 python-dateutil = "~=2.9.0.post0"
-pytz = "~=2023.3"
+pytz = "~=2026.6"
 tzdata = "~=2023.3"
 pandas = "~=2.3.3"
 # SmiteProvider does `import ujson as json` to parse the match-detail corpus,
