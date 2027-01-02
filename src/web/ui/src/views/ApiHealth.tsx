@@ -165,7 +165,6 @@ export default function ApiHealth({ status }: { status: Status }) {
 
               <Band
                 label="tracker.gg — Cloudflare clearance"
-                qualifier="the challenge solver, not the API"
                 game="smite2"
                 health={clearanceHealth}
               >
@@ -211,13 +210,6 @@ export default function ApiHealth({ status }: { status: Status }) {
                     />
                   </Rows>
                 </Pair>
-                <p className="prose" style={{ marginBottom: 0 }}>
-                  These two are tracked separately on purpose. A stand-down is tracker.gg
-                  refusing to serve us and lifts on a deadline; a backoff is the solver
-                  having failed too often and clears when whatever broke is fixed.
-                  Clearing one does not clear the other, and the lever someone reaches for
-                  first is usually the wrong one.
-                </p>
               </Band>
             </>
           )

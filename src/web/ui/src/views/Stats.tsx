@@ -164,7 +164,6 @@ function GameStatsView({
     <>
       <Band
         label={`${title} — what's in the corpus`}
-        qualifier="from the aggregate"
         game={which}
         health="ok"
       >

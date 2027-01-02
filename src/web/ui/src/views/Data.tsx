@@ -47,10 +47,10 @@ function GameDetail({
   which: 'smite' | 'smite2'
 }) {
   const corpusMark = failed(game.corpus)
-    ? 'unknown'
+    ? 'bad'
     : corpusHealth(game.corpus.newest, game.scheduled?.collector)
   const aggMark = failed(game.aggregate)
-    ? 'unknown'
+    ? 'bad'
     : aggregateHealth(game.aggregate.built, game.scheduled?.aggregate)
   const offline = game.scheduled?.collector === false
 

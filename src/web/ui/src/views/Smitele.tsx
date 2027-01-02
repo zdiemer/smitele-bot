@@ -111,23 +111,23 @@ function Clues({ answer, count, finished }: { answer: God; count: number; finish
             <img src={ability.icon} alt="A mystery ability" />
             <span>One of this god’s abilities</span>
           </div>
-        ) : <span className="clue-locked">locked</span>}
+        ) : null}
       </li>
       <li className={visible >= 2 ? 'revealed' : ''}>
         <span className="clue-number">02</span>
-        {visible >= 2 ? <p>Pantheon: <strong>{answer.pantheon}</strong></p> : <span className="clue-locked">locked</span>}
+        {visible >= 2 ? <p>Pantheon: <strong>{answer.pantheon}</strong></p> : null}
       </li>
       <li className={visible >= 3 ? 'revealed' : ''}>
         <span className="clue-number">03</span>
-        {visible >= 3 ? <p><strong>{answer.role}</strong> · {answer.damage} · {answer.range}</p> : <span className="clue-locked">locked</span>}
+        {visible >= 3 ? <p><strong>{answer.role}</strong> · {answer.damage} · {answer.range}</p> : null}
       </li>
       <li className={visible >= 4 ? 'revealed' : ''}>
         <span className="clue-number">04</span>
-        {visible >= 4 ? <p>Ability: <strong>{secondAbility.name}</strong></p> : <span className="clue-locked">locked</span>}
+        {visible >= 4 ? <p>Ability: <strong>{secondAbility.name}</strong></p> : null}
       </li>
       <li className={visible >= 5 ? 'revealed' : ''}>
         <span className="clue-number">05</span>
-        {visible >= 5 ? <p>Title: <strong>{answer.title}</strong></p> : <span className="clue-locked">locked</span>}
+        {visible >= 5 ? <p>Title: <strong>{answer.title}</strong></p> : null}
       </li>
       <li className={visible >= 6 ? 'revealed' : ''}>
         <span className="clue-number">06</span>
@@ -135,7 +135,7 @@ function Clues({ answer, count, finished }: { answer: God; count: number; finish
           <div className="card-crop" aria-label="A close crop of the god’s card art">
             <img src={answer.card} alt="A close crop of the mystery god" style={{ objectPosition: `${cropX}% 32%` }} />
           </div>
-        ) : <span className="clue-locked">locked</span>}
+        ) : null}
       </li>
     </ol>
   )
@@ -247,8 +247,10 @@ export default function Smitele() {
     <main className="smitele-game">
       <div className="smitele-heading">
         <div>
-          <span className="smitele-kicker">Daily god · puzzle {number}</span>
-          <h2>Smite-le</h2>
+          <h2>
+            <span className="smitele-name">Smite-le</span>{' '}
+            <span className="smitele-number">#{number}</span>
+          </h2>
           <p>Name the Smite god. Every miss opens another clue; you get six attempts.</p>
         </div>
         <div className="smitele-clock" title="The next puzzle starts at midnight UTC">
@@ -301,7 +303,7 @@ export default function Smitele() {
               ))}
             </div>
           )}
-          <p id="guess-message" className="guess-message" aria-live="polite">{message || `${MAX_GUESSES - guesses.length} attempts left`}</p>
+          <p id="guess-message" className="guess-message" aria-live="polite">{message || (guesses.length ? `${MAX_GUESSES - guesses.length} attempts left` : '')}</p>
         </form>
       )}
 

@@ -10,6 +10,8 @@
  * State is a character first and a colour second, everywhere. `Mark` renders
  * `·` `!` `×` with a colour that agrees, so the page still works screenshotted,
  * projected, printed, or read by someone who cannot separate red from green.
+ * A band leaves its gutter empty when healthy: a mark is for the exception, and
+ * a column of green dots beside text that never changes reads as noise.
  */
 
 import type { ReactNode } from 'react'
@@ -80,7 +82,7 @@ export function Mark({ health }: { health: Health }) {
  *
  * `game` recolours the whole band — keyline, label, meters — so which pipeline
  * you are reading is carried by colour and not only by the word at the top of a
- * column. It is an identity, never a status: teal and violet sit off the
+ * column. It is an identity, never a status: blue and magenta sit off the
  * red-amber-green axis precisely so they cannot be mistaken for one.
  */
 export function Band({
@@ -99,7 +101,7 @@ export function Band({
   return (
     <section>
       <div className={`band${game === 'smite2' ? ' band-smite2' : ''}`}>
-        <Mark health={health} />
+        {health === 'ok' ? <span aria-hidden="true" /> : <Mark health={health} />}
         <div className="body">
           <h3 className="label">
             {label}
