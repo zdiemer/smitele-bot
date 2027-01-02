@@ -56,10 +56,16 @@ LOCAL_VALUES="$(resolve_local_values "$HERE")" || exit 1
   echo "no secrets resolved from 1Password (Discord token, Hi-Rez dev ID / auth key)."
   echo "  check with:  ~/Code/selfhosted/scripts/secrets.sh check discord/smitele-bot"; exit 1; }
 
-# The namespace is created once, by hand, and never managed by a chart.
-kubectl get namespace "${NAMESPACE}" >/dev/null 2>&1 || {
-  echo "namespace ${NAMESPACE} does not exist — create it first:"
-  echo "  kubectl create namespace ${NAMESPACE}"; exit 1; }
+# The namespace comes from selfhosted's declared list, created already labelled
+# (infra/pod-security/namespace.py, zdiemer/selfhosted#571). SELFHOSTED says
+# where that checkout is; by default it sits beside this repo in ~/Code.
+SELFHOSTED="${SELFHOSTED:-$(cd "$HERE/.." && pwd)/selfhosted}"
+if [[ -f "$SELFHOSTED/infra/pod-security/namespace.py" ]]; then
+  python3 "$SELFHOSTED/infra/pod-security/namespace.py" ensure "$NAMESPACE"
+elif ! kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; then
+  echo "namespace ${NAMESPACE} does not exist, and there is no selfhosted checkout at $SELFHOSTED to create it from."
+  echo "  Set SELFHOSTED, or run: <selfhosted>/infra/pod-security/namespace.py ensure ${NAMESPACE}"; exit 1
+fi
 
 # The collector needs the SMB share to exist and csi-driver-smb to be installed.
 # Catch the missing driver here rather than as a pod stuck in ContainerCreating.

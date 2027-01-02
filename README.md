@@ -341,7 +341,8 @@ web tier reads.
 
 ## Prerequisites
 
-1. **Namespace** — `kubectl create namespace discord` (shared with `vocard`).
+1. **Namespace** — `discord` (shared with `vocard`). `upgrade.sh` creates it,
+   labelled, from selfhosted's `infra/pod-security/policy.json`.
 2. **csi-driver-smb** — the cluster add-on that backs the SMB PV. Already
    installed; verify with `kubectl get csidriver smb.csi.k8s.io`.
 3. **The SMB share** — *only needed for the collector*. Create a dataset and
