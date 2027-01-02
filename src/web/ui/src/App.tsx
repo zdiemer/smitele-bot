@@ -67,7 +67,7 @@ function Freshness({
       <span className={health === 'ok' ? '' : health === 'warn' ? 'stale' : 'broken'}>
         snapshot written <b>{duration(stale)}</b> ago
       </span>
-      <span>· every 15 min · nothing here calls Hi-Rez or tracker.gg</span>
+      <span>· every 15 min</span>
       <button onClick={refresh}>refresh</button>
     </div>
   )
@@ -81,10 +81,7 @@ function PlayersRoute({ name, smite2 }: { name?: string; smite2?: string }) {
   if (loading && !data) return <Empty>Loading the roster…</Empty>
   if (error || !data) {
     return (
-      <Empty>
-        No roster snapshot yet{error ? `: ${error}` : ''}. The players job runs every six
-        hours and writes its own file, separately from the liveness snapshot.
-      </Empty>
+      <Empty>No roster yet{error ? `: ${error}` : ''}.</Empty>
     )
   }
   if (smite2 !== undefined) return <Smite2Detail doc={data} handle={smite2} />
@@ -100,10 +97,7 @@ function StatsRoute() {
   if (loading && !data) return <Empty>Loading the corpus breakdown…</Empty>
   if (error || !data) {
     return (
-      <Empty>
-        No corpus snapshot yet{error ? `: ${error}` : ''}. The stats job runs every
-        six hours and writes its own file, separately from the liveness snapshot.
-      </Empty>
+      <Empty>No corpus breakdown yet{error ? `: ${error}` : ''}.</Empty>
     )
   }
   return <StatsView stats={data} />

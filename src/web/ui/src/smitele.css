@@ -6,6 +6,7 @@
 
 .smitele-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: end;
   gap: 1.5rem;
@@ -13,7 +14,6 @@
   padding-bottom: 1rem;
 }
 
-.smitele-kicker,
 .smitele-clock span,
 .smitele-result-label {
   display: block;
@@ -32,6 +32,24 @@
   letter-spacing: -0.065em;
 }
 
+/* Never "Smite-" on one line and "le" on the next; the number wraps instead. */
+.smitele-name {
+  white-space: nowrap;
+}
+
+.smitele-number {
+  color: var(--dim);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+/* Sans for the game's prose. Monospace earns its place in the status tables,
+ * where values line up in columns; a sentence gains nothing from it. */
+.smitele-heading p,
+.guess-message {
+  font-family: var(--sans);
+}
+
 .smitele-heading p {
   color: var(--ink-2);
   max-width: 52ch;
@@ -40,6 +58,7 @@
 
 .smitele-clock {
   flex: none;
+  margin-left: auto;
   text-align: right;
 }
 
@@ -82,13 +101,6 @@
   font-size: 10px;
   letter-spacing: 0.12em;
   margin-bottom: 0.45rem;
-}
-
-.clue-locked {
-  display: block;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .smitele-clues p {

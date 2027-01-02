@@ -190,7 +190,7 @@ export function PlayerList({ doc }: { doc: PlayersDoc }) {
         </div>
         <p className="muted" style={{ marginBottom: 0 }}>
           Totals count every queue the account has played; “best queue” excludes
-          bot and custom matches, where a 100% win rate is true and means nothing.
+          bot and custom matches.
         </p>
       </Band>
 
@@ -320,8 +320,7 @@ function Smite2Table({ rows }: { rows: Smite2Player[] }) {
         </table>
       </div>
       <p className="muted" style={{ marginBottom: 0 }}>
-        Smite 2 publishes a numeric skill rating and no tier name, so that is
-        what this shows rather than inventing a division for it.
+        Smite 2 has a numeric skill rating, not tiers.
       </p>
     </Band>
   )

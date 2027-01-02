@@ -29,10 +29,10 @@ import { Band, Empty, Meter, Pair, Row, Rows, Section } from '../components'
 function gameHealth(game: GameStatus | undefined): Health {
   if (!game) return 'unknown'
   const corpus = failed(game.corpus)
-    ? 'unknown'
+    ? 'bad'
     : corpusHealth(game.corpus.newest, game.scheduled?.collector)
   const aggregate = failed(game.aggregate)
-    ? 'unknown'
+    ? 'bad'
     : aggregateHealth(game.aggregate.built, game.scheduled?.aggregate)
   return worst(corpus, aggregate)
 }
@@ -107,8 +107,10 @@ export default function Overview({ status }: { status: Status }) {
   const standdown = !failed(tracker) && tracker.standdown.active ? tracker.standdown : null
   const clearanceBlocked = !failed(tracker) && tracker.clearance.blocked
 
+  // A section the snapshot could not read is `bad`, the same × its contents
+  // show; `unknown` is for a read that worked and had nothing to judge.
   const trackerHealth: Health = failed(tracker)
-    ? 'unknown'
+    ? 'bad'
     : standdown
       ? 'bad'
       : clearanceBlocked
@@ -116,9 +118,9 @@ export default function Overview({ status }: { status: Status }) {
         : 'ok'
 
   const quota = failed(hirez) ? null : hirez.quota
-  const hirezHealth: Health = failed(hirez)
-    ? 'unknown'
-    : failed(quota) || !quota
+  const hirezHealth: Health = failed(hirez) || failed(quota)
+    ? 'bad'
+    : !quota
       ? 'unknown'
       : worst(
           quotaHealth(quota.requests_today, quota.requests_limit),
@@ -150,7 +152,6 @@ export default function Overview({ status }: { status: Status }) {
 
       <Band
         label="Corpus & aggregate"
-        qualifier="both games, side by side"
         health={worst(gameHealth(smite), gameHealth(smite2))}
       >
         <Pair>
@@ -252,12 +253,10 @@ export default function Overview({ status }: { status: Status }) {
           Liveness for the two data pipelines behind{' '}
           <Link to="/">Smite-le</Link>. Smite 1 comes
           from the Hi-Rez API; Smite 2 combines SmiteSource, SmitePrime and Tracker,
-          with independent retries and cooldowns for each source. Everything here is
-          read from a snapshot written on a schedule — this page never calls either
-          upstream, which is why it can be public.
+          each with its own retries and cooldowns. Figures are from a snapshot taken
+          every 15 minutes.
         </p>
         <p className="prose" style={{ marginBottom: 0 }}>
-          <span className="mark mark-ok">·</span> healthy ·{' '}
           <span className="mark mark-warn">!</span> behind schedule ·{' '}
           <span className="mark mark-bad">×</span> blocked or badly stale.
         </p>
