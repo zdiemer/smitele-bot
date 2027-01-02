@@ -15,7 +15,7 @@ numpy = "~=1.26.4"
 six = "~=1.17.0"
 python-dateutil = "~=2.9.0.post0"
 pytz = "~=2023.3"
-tzdata = "~=2023.3"
+tzdata = "~=2026.6"
 pandas = "~=2.3.3"
 # SmiteProvider does `import ujson as json` to parse the match-detail corpus,
 # but this was never declared — a clean `pipenv install --deploy` produced an
