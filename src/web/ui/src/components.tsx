@@ -194,24 +194,39 @@ export function Meter({
  *
  * Its own thing rather than empty state: "the share was unreachable" and "there
  * is nothing here yet" look identical as a dash, and only one is a problem.
+ *
+ * The message is plain text, not `<code>`: the snapshot publishes a short,
+ * URL-free reason ("HTTP 502 from api.smitegame.com") and the full exception
+ * stays in the job's log.
  */
 export function SectionError({ of }: { of: Failed }) {
   return (
     <p className="section-error">
-      <b>×</b> couldn’t read this — <code>{of.error}</code>
+      <b>×</b> unavailable — {of.error}
     </p>
   )
 }
 
-/** Render `children` unless the value is a failed section. */
+/**
+ * Render `children` unless the value is a failed section.
+ *
+ * `band` is for a section whose children are a whole Band: on failure the
+ * error keeps that heading, so two failed reads are not two identical
+ * unlabelled lines at the top of the page.
+ */
 export function Section<T>({
   value,
+  band,
   children,
 }: {
   value: T | Failed | null | undefined
+  band?: { label: string; qualifier?: string; game?: 'smite' | 'smite2' }
   children: (value: T) => ReactNode
 }) {
-  if (failed(value)) return <SectionError of={value} />
+  if (failed(value)) {
+    const error = <SectionError of={value} />
+    return band ? <Band {...band} health="bad">{error}</Band> : error
+  }
   if (value === null || value === undefined) return <Empty>No data yet.</Empty>
   return <>{children(value as T)}</>
 }
