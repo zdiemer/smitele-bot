@@ -62,9 +62,9 @@ SHELL_CACHE_CONTROL = "no-cache, must-revalidate"
 # by construction.
 ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
-# The preview card. Matched to the snapshot cadence — a chat client that cached
-# it for a day would show a stand-down that lifted hours ago.
-OG_MAX_AGE = 900
+# The preview card. Nothing on it changes day to day, so a day, like the icons;
+# a redesign still reaches chat clients by tomorrow.
+OG_MAX_AGE = 86400
 
 # The home-screen icons. Deliberately NOT ASSET_CACHE_CONTROL, which they used
 # to get: that value is `immutable` and a year long, and it is true of Vite's
@@ -155,6 +155,39 @@ def _unavailable(what: str) -> web.Response:
     )
 
 
+# Where each page lived before the game moved to `/` and the pipeline pages
+# under `/status`. Old links are in chat history and on other people's
+# clipboards; a 301 keeps them working and tells crawlers which URL is real.
+MOVED = {
+    "/smitele": "/",
+    "/data": "/status/data",
+    "/stats": "/status/corpus",
+    "/upstreams": "/status/upstreams",
+    "/players": "/status/players",
+}
+MOVED_PREFIXES = {
+    "/players/": "/status/players/",
+    "/smite2/": "/status/smite2/",
+}
+
+
+def moved(raw_path: str) -> Optional[str]:
+    """The new home of a pre-`/status` URL, or None if it did not move.
+
+    Works on the raw (still percent-encoded) path so a player name survives the
+    trip unchanged. Every target starts with a fixed local prefix, so nothing a
+    visitor puts in the URL can turn this into a redirect off the site.
+    """
+    path = raw_path.rstrip("/") or "/"
+    if path in MOVED:
+        return MOVED[path]
+    for old, new in MOVED_PREFIXES.items():
+        rest = path[len(old):]
+        if path.startswith(old) and rest and "/" not in rest:
+            return new + rest
+    return None
+
+
 def build_app(directory: Optional[str] = None, dist: Optional[str] = None):
     snapshots = Snapshots(directory or snapshot_module.snapshot_dir())
     static_root = dist or dist_dir()
@@ -224,29 +257,19 @@ def build_app(directory: Optional[str] = None, dist: Optional[str] = None):
     # Rendered card, keyed on the snapshots it was drawn from. `None` until the
     # first request asks for one — a crawler is the only thing that ever will,
     # and rendering at startup would cost every rolling pod a PNG nobody reads.
-    card: Dict[str, Any] = {"key": None, "png": None}
+    card: Dict[str, Any] = {"png": None}
 
     async def og_image(_request: web.Request) -> web.Response:
-        """The link preview, drawn live rather than checked in.
+        """The link preview: drawn on first request, then served from memory.
 
-        Keyed on both snapshot mtimes, so it re-renders when the data moves and
-        not once more — a thousand crawler fetches cost one render. A static
-        card would be a photograph of the numbers on the day it was exported,
-        which for a site whose entire subject is freshness is worse than none.
+        It says nothing that changes from day to day, so one render per process
+        covers every crawler that will ever ask.
         """
-        status_doc = snapshots.load(snapshot_module.STATUS_FILE) or {}
-        stats_doc = snapshots.load(snapshot_module.STATS_FILE) or {}
-        key = (
-            status_doc.get("generated_at"),
-            stats_doc.get("generated_at"),
-        )
-
-        if card["key"] != key or card["png"] is None:
+        if card["png"] is None:
             try:
                 import og  # noqa: PLC0415
 
-                card["png"] = og.render(status_doc, stats_doc)
-                card["key"] = key
+                card["png"] = og.render()
             except Exception as error:  # noqa: BLE001
                 # A preview that cannot be drawn must not take a page down with
                 # it; the crawler simply gets no image.
@@ -311,6 +334,11 @@ def build_app(directory: Optional[str] = None, dist: Optional[str] = None):
         join: `dist` is a directory of public assets, but "public" is a fact
         about what is in it, not a licence to serve whatever is above it.
         """
+        target = moved(request.rel_url.raw_path)
+        if target is not None:
+            query = request.rel_url.raw_query_string
+            raise web.HTTPMovedPermanently(f"{target}?{query}" if query else target)
+
         relative = request.match_info.get("path", "").lstrip("/")
         if relative:
             candidate = os.path.normpath(os.path.join(static_root, relative))

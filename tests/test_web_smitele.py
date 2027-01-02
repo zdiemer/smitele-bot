@@ -48,6 +48,6 @@ def test_every_god_can_supply_all_six_clues():
 def test_share_result_links_back_to_the_game():
     source = GAME.read_text(encoding="utf-8")
 
-    assert "https://smite.diemer.codes/smitele" in source
+    assert "'https://smite.diemer.codes/'" in source
     assert "navigator.share" in source
     assert "navigator.clipboard.writeText" in source

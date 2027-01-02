@@ -160,7 +160,7 @@ export function PlayerList({ doc }: { doc: PlayersDoc }) {
                         <span className="face face-blank" aria-hidden="true" />
                       )}
                       {player.found && !player.private ? (
-                        <Link to={`/players/${encodeURIComponent(player.name)}`}>
+                        <Link to={`/status/players/${encodeURIComponent(player.name)}`}>
                           {player.name}
                         </Link>
                       ) : (
@@ -299,7 +299,7 @@ function Smite2Table({ rows }: { rows: Smite2Player[] }) {
                       <span className="face face-blank" aria-hidden="true" />
                     )}
                     {entry.found ? (
-                      <Link to={`/smite2/${encodeURIComponent(entry.handle ?? entry.id)}`}>
+                      <Link to={`/status/smite2/${encodeURIComponent(entry.handle ?? entry.id)}`}>
                         {entry.name ?? entry.handle ?? entry.id}
                       </Link>
                     ) : (
@@ -334,7 +334,7 @@ export function PlayerDetail({ doc, name }: { doc: PlayersDoc; name: string }) {
   if (!player) {
     return (
       <>
-        <Link className="back" to="/players">
+        <Link className="back" to="/status/players">
           ← All players
         </Link>
         <Empty>No one by that name is on the roster.</Empty>
@@ -346,7 +346,7 @@ export function PlayerDetail({ doc, name }: { doc: PlayersDoc; name: string }) {
 
   return (
     <>
-      <Link className="back" to="/players">
+      <Link className="back" to="/status/players">
         ← All players
       </Link>
 
@@ -521,7 +521,7 @@ export function Smite2Detail({ doc, handle }: { doc: PlayersDoc; handle: string 
   if (!player || !player.found) {
     return (
       <>
-        <Link className="back" to="/players">
+        <Link className="back" to="/status/players">
           ← All players
         </Link>
         <Empty>No Smite 2 player by that id on the roster.</Empty>
@@ -531,7 +531,7 @@ export function Smite2Detail({ doc, handle }: { doc: PlayersDoc; handle: string 
 
   return (
     <>
-      <Link className="back" to="/players">
+      <Link className="back" to="/status/players">
         ← All players
       </Link>
 

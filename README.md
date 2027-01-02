@@ -41,7 +41,7 @@ than called live — which is exactly why it can be public. Re-capture with
 | s2collector | CronJob (nightly, **off by default**) | Crawls tracker.gg for Smite 2 matches. Snowballs from the leaderboards rather than enumerating a day, because that source has no time enumeration. Writes into `smite2/output/`. |
 | s2aggregate | CronJob (nightly, **off by default**) | The same aggregate as Smite 1's, over the Smite 2 corpus. |
 | buildeval / s2buildeval | CronJob (nightly, **off by default**) | Holds out the last fortnight, rebuilds the ranking from the days before it, and measures what its recommendations actually did. Writes `ranker_lift.json` next to each aggregate; `/build` quotes it. One job per game — different corpora, different windows, different memory. |
-| web | Deployment (2 replicas, **off by default**) | [smite.diemer.codes](https://smite.diemer.codes) — public data and API liveness for both games, plus cached Smite 1 stats for the roster. Serves JSON off the share; calls nothing. |
+| web | Deployment (2 replicas, **off by default**) | [smite.diemer.codes](https://smite.diemer.codes) — the daily Smite-le game at `/`, and under `/status` public data and API liveness for both games, plus cached stats for the roster. Serves JSON off the share; calls nothing. |
 | snapshot | CronJob (15 min + 6 hourly, **off by default**) | Writes what the site serves. The only thing that talks to Hi-Rez on the site's behalf. |
 
 ### Which game a command answers for
@@ -217,9 +217,12 @@ build-from-real-matches commands.
 
 ## The website
 
-[smite.diemer.codes](https://smite.diemer.codes) answers three questions without
-anyone opening a terminal: how fresh each corpus and aggregate is, whether either
-upstream is refusing us, and how the roster is doing in Smite 1.
+[smite.diemer.codes](https://smite.diemer.codes) is the daily Smite-le game.
+Its status pages, under [`/status`](https://smite.diemer.codes/status), answer
+three questions without anyone opening a terminal: how fresh each corpus and
+aggregate is, whether either upstream is refusing us, and how the roster is
+doing. The pre-`/status` URLs (`/data`, `/stats`, `/upstreams`, `/players/…`,
+`/smitele`) answer with a 301 to their new homes.
 
 ```
                      ┌── snapshot CronJob (*/15) ──▶ Hi-Rez getdataused
