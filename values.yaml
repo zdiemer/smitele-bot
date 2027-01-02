@@ -1,6 +1,6 @@
 image:
   repository: registry.zachd.duckdns.org/zdiemer/smitele-bot
-  tag: "1.12.10"
+  tag: "1.12.11"
   pullPolicy: IfNotPresent
 
 nameOverride: ""
@@ -603,7 +603,7 @@ web:
   image:
     repository: registry.zachd.duckdns.org/zdiemer/smitele-bot-web
     # Defaults to image.tag, so the site and the snapshot format agree.
-    tag: "1.12.7"
+    tag: "1.12.11"
   # Two, unlike the bot's one. Nothing here is stateful — the only input is a
   # file on a ReadWriteMany mount, read-only — so this neither needs the
   # gateway's single-connection rule nor the Recreate strategy that the bot's
