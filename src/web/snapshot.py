@@ -49,6 +49,7 @@ import asyncio
 import datetime
 import json
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -122,6 +123,41 @@ def scheduled_jobs() -> set:
     return {name.strip() for name in raw.split(",") if name.strip()}
 
 
+# A URL anywhere in an exception's text. Hi-Rez signs every request in the path
+# (`/<method>Json/<devId>/<signature>/<session>/<timestamp>`), and aiohttp puts
+# the whole URL into its exception text, so a raw str(error) in a public file
+# publishes the dev ID and a live session.
+_URL = re.compile(r"https?://([^/\s'\"]+)[^\s'\",)]*")
+
+# Long enough for an OSError and its path, short enough that a stack of them
+# stays readable in one line on the page.
+PUBLIC_ERROR_LIMIT = 160
+
+
+def public_error(error: BaseException) -> str:
+    """Why a section failed, in a form that is safe to publish.
+
+    The full exception still goes to the job's log, which is where anyone
+    fixing it will look. The snapshot is public and gets a short, URL-free
+    version: an HTTP status and the host that answered, "timed out", or the
+    exception's own message with any URL cut down to its host.
+    """
+    status = getattr(error, "status", None)
+    if isinstance(status, int):
+        info = getattr(error, "request_info", None)
+        host = getattr(getattr(info, "url", None), "host", None)
+        return f"HTTP {status} from {host}" if host else f"HTTP {status}"
+    if isinstance(error, TimeoutError):  # asyncio's is this one since 3.11
+        return "timed out"
+
+    name = type(error).__name__
+    message = _URL.sub(lambda m: m.group(1), str(error)).strip()
+    text = f"{name}: {message}" if message else name
+    if len(text) > PUBLIC_ERROR_LIMIT:
+        text = text[: PUBLIC_ERROR_LIMIT - 1].rstrip() + "…"
+    return text
+
+
 def section(name: str, produce: Callable[[], Any]) -> Any:
     """Run one section, or record why it could not run.
 
@@ -134,7 +170,7 @@ def section(name: str, produce: Callable[[], Any]) -> Any:
         return produce()
     except Exception as error:  # noqa: BLE001
         print(f"snapshot: {name} failed: {error}", flush=True)
-        return {"error": f"{type(error).__name__}: {error}"}
+        return {"error": public_error(error)}
 
 
 # --- data liveness ---------------------------------------------------------
@@ -260,7 +296,7 @@ async def hirez_section(provider) -> Dict[str, Any]:
             "concurrent_limit": int(row.get("Concurrent_Sessions", 0)),
         }
     except Exception as error:  # noqa: BLE001
-        out["quota"] = {"error": f"{type(error).__name__}: {error}"}
+        out["quota"] = {"error": public_error(error)}
 
     try:
         status = await provider.get_hirez_server_status()
@@ -276,7 +312,7 @@ async def hirez_section(provider) -> Dict[str, Any]:
             for row in (status or [])
         ]
     except Exception as error:  # noqa: BLE001
-        out["servers"] = {"error": f"{type(error).__name__}: {error}"}
+        out["servers"] = {"error": public_error(error)}
 
     return out
 
@@ -596,7 +632,7 @@ async def build_stats() -> Dict[str, Any]:
     except Exception as error:  # noqa: BLE001
         print(f"snapshot: smite stats failed: {error}", flush=True)
         document["games"][Game.SMITE.value] = {
-            "error": f"{type(error).__name__}: {error}"
+            "error": public_error(error)
         }
 
     # Smite 2: names from the wiki, also cached on disk. Failing here must not
@@ -643,7 +679,7 @@ async def build_stats() -> Dict[str, Any]:
     except Exception as error:  # noqa: BLE001
         print(f"snapshot: smite2 stats failed: {error}", flush=True)
         document["games"][Game.SMITE_2.value] = {
-            "error": f"{type(error).__name__}: {error}"
+            "error": public_error(error)
         }
 
     return document
@@ -719,7 +755,7 @@ async def build_status() -> Dict[str, Any]:
         document["hirez"] = await hirez_section(SmiteProvider(silent=True))
     except Exception as error:  # noqa: BLE001
         print(f"snapshot: hirez failed: {error}", flush=True)
-        document["hirez"] = {"error": f"{type(error).__name__}: {error}"}
+        document["hirez"] = {"error": public_error(error)}
 
     return document
 
@@ -1078,7 +1114,7 @@ async def build_smite2_players() -> Dict[str, Any]:
                 flush=True,
             )
             players.append(
-                {"id": entry, "found": False, "error": f"{type(error).__name__}: {error}"}
+                {"id": entry, "found": False, "error": public_error(error)}
             )
 
     await provider.players.close()
@@ -1119,7 +1155,7 @@ async def build_players() -> Dict[str, Any]:
                 {
                     "name": username,
                     "found": False,
-                    "error": f"{type(error).__name__}: {error}",
+                    "error": public_error(error),
                 }
             )
 
@@ -1127,7 +1163,7 @@ async def build_players() -> Dict[str, Any]:
         smite2 = await build_smite2_players()
     except Exception as error:  # noqa: BLE001
         print(f"snapshot: smite2 players failed: {error}", flush=True)
-        smite2 = {"skipped": f"{type(error).__name__}: {error}", "players": []}
+        smite2 = {"skipped": public_error(error), "players": []}
 
     return {
         "version": SCHEMA_VERSION,

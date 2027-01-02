@@ -58,6 +58,74 @@ class TestSectionsDegrade:
     def test_a_working_section_is_returned_untouched(self):
         assert snapshot.section("x", lambda: {"files": 3}) == {"files": 3}
 
+
+# What Hi-Rez's 502 looked like on the public page in January 2027: aiohttp's
+# text carries the signed request URL, dev ID and session included.
+SIGNED = (
+    "https://api.smitegame.com/smiteapi.svc/getdatausedJson/"
+    "1234/0123456789abcdef0123456789abcdef/SESSIONID/20270102191508"
+)
+
+
+def _content_type_error():
+    import aiohttp
+    import yarl
+
+    url = yarl.URL(SIGNED)
+    info = aiohttp.RequestInfo(url, "GET", {}, url)
+    return aiohttp.ContentTypeError(
+        info,
+        (),
+        status=502,
+        message="Attempt to decode JSON with unexpected mimetype: text/html",
+    )
+
+
+class TestPublicError:
+    def test_an_http_failure_is_its_status_and_host(self):
+        error = _content_type_error()
+        assert SIGNED in str(error)  # the thing being guarded against
+
+        assert snapshot.public_error(error) == "HTTP 502 from api.smitegame.com"
+
+    def test_a_timeout_says_so_even_with_an_empty_message(self):
+        assert snapshot.public_error(TimeoutError()) == "timed out"
+
+    def test_a_url_in_any_other_message_is_cut_to_its_host(self):
+        text = snapshot.public_error(ValueError(f"could not load url='{SIGNED}'"))
+
+        assert "://" not in text
+        assert "SESSIONID" not in text
+        assert text == "ValueError: could not load url='api.smitegame.com'"
+
+    def test_a_long_message_is_truncated(self):
+        text = snapshot.public_error(RuntimeError("x" * 1000))
+
+        assert len(text) == snapshot.PUBLIC_ERROR_LIMIT
+        assert text.endswith("…")
+
+    def test_a_raising_section_publishes_no_url(self):
+        def boom():
+            raise _content_type_error()
+
+        assert snapshot.section("hirez", boom) == {
+            "error": "HTTP 502 from api.smitegame.com"
+        }
+
+    async def test_a_failing_hirez_call_publishes_no_url(self):
+        class Down:
+            async def get_data_used(self):
+                raise _content_type_error()
+
+            async def get_hirez_server_status(self):
+                raise _content_type_error()
+
+        out = await snapshot.hirez_section(Down())
+
+        assert "://" not in json.dumps(out)
+        assert out["quota"] == {"error": "HTTP 502 from api.smitegame.com"}
+        assert out["servers"] == {"error": "HTTP 502 from api.smitegame.com"}
+
     def test_an_empty_corpus_is_reported_not_raised(self, tmp_path):
         assert snapshot.corpus_section(str(tmp_path)) == {
             "files": 0,

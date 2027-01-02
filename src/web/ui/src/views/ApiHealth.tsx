@@ -22,7 +22,10 @@ export default function ApiHealth({ status }: { status: Status }) {
       <Section value={hirez}>
         {(value) => (
           <>
-            <Section value={value.quota}>
+            <Section
+              value={value.quota}
+              band={{ label: 'Hi-Rez quota', qualifier: 'smite 1', game: 'smite' }}
+            >
               {(quota) => {
                 const reqHealth = quotaHealth(quota.requests_today, quota.requests_limit)
                 const sessHealth = quotaHealth(quota.sessions_today, quota.sessions_limit)
@@ -65,7 +68,10 @@ export default function ApiHealth({ status }: { status: Status }) {
               }}
             </Section>
 
-            <Section value={value.servers}>
+            <Section
+              value={value.servers}
+              band={{ label: 'Hi-Rez servers', qualifier: 'smite 1', game: 'smite' }}
+            >
               {(servers) => (
                 <Band
                   label="Hi-Rez servers"
