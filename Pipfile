@@ -20,7 +20,7 @@ pandas = "~=2.3.3"
 # SmiteProvider does `import ujson as json` to parse the match-detail corpus,
 # but this was never declared — a clean `pipenv install --deploy` produced an
 # environment the bot could not start in.
-ujson = "~=5.13.0"
+ujson = "~=6.1.0"
 # Parquet is the corpus format: ~25x smaller than the raw JSON and read
 # column-wise, so the bot loads only the fields it uses.
 pyarrow = "~=25.0"
