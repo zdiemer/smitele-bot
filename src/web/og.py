@@ -1,26 +1,23 @@
-"""The link-preview card, drawn from whatever the snapshot last wrote.
+"""The link-preview card, and the home-screen icons drawn off the same mark.
 
-Nothing here is checked into the repository and nothing is generated at build
-time. A static card would be a picture of the numbers on the day someone
-exported it, and this site's whole point is that its numbers move — a preview
-claiming 158M player records and a healthy crawl, pinned six weeks after both
-stopped being true, is worse than no preview.
+The card previews the game, because `/` is the game and a shared link lands
+there. It used to carry live corpus figures and pipeline health — Hi-Rez quota,
+tracker.gg stand-downs — which is telemetry for the operator and means nothing
+to someone deciding whether to click a puzzle link. What it says now is true on
+every day it is fetched, so it is drawn once per process and cached.
 
-So it is drawn on demand and cached against the snapshot files' mtimes: it
-re-renders when the data changes and not once more. A crawler that fetches the
-card a thousand times gets one render and 999 cache hits.
-
-Pillow rather than an SVG rasteriser because Pillow is already a dependency and
-DejaVu is already in the base image — a preview card is not worth adding a
-rendering stack for. The cost is that this draws with rectangles and text
-instead of paths, so the bolt is a polygon literal rather than SVG `d` data.
+Drawn rather than checked in so the mark stays one polygon shared with the
+icons. Pillow rather than an SVG rasteriser because Pillow is already a
+dependency and DejaVu is already in the base image — a preview card is not
+worth adding a rendering stack for. The cost is that this draws with rectangles
+and text instead of paths, so the bolt is a polygon literal rather than SVG `d`
+data.
 """
 
 from __future__ import annotations
 
 import io
 import os
-from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -36,9 +33,6 @@ DIM = (126, 133, 126)
 RULE = (42, 47, 51)
 SMITE1 = (74, 154, 216)
 SMITE2 = (208, 106, 170)
-HEALTHY = (99, 183, 156)
-LATE = (211, 162, 73)
-REFUSE = (232, 115, 74)
 WHITE = (255, 255, 255)
 
 FONT_DIR = "/usr/share/fonts/truetype/dejavu"
@@ -131,60 +125,8 @@ def icon(size: int = 180, *, maskable: bool = False) -> bytes:
     return buffer.getvalue()
 
 
-def _number(value: Any) -> Optional[str]:
-    try:
-        return f"{int(value):,}"
-    except (TypeError, ValueError):
-        return None
-
-
-def _facts(status: Dict[str, Any], stats: Dict[str, Any]) -> Tuple[list, list]:
-    """Two columns of live figures, skipping anything the snapshot lacks.
-
-    Every line is optional. A card with three true lines beats one with five
-    where two say "—", and a preview is the one surface where a placeholder is
-    indistinguishable from a broken site.
-    """
-    left, right = [], []
-
-    games = (stats or {}).get("games") or {}
-    smite = games.get("smite") if isinstance(games.get("smite"), dict) else {}
-    if smite.get("built"):
-        per_day = smite.get("matches_per_day")
-        if isinstance(per_day, dict) and per_day.get("all"):
-            total = sum(row["matches"] for row in per_day["all"])
-            left.append((f"{total:,} matches over {len(per_day['all'])} days", DIM))
-        gods = _number(smite.get("distinct_gods"))
-        plays = _number(smite.get("total_plays"))
-        if gods and plays:
-            left.append((f"{gods} gods · {plays} player records", DIM))
-
-    hirez = (status or {}).get("hirez") or {}
-    quota = hirez.get("quota") if isinstance(hirez, dict) else None
-    if isinstance(quota, dict) and "requests_today" in quota:
-        share = quota["requests_today"] / max(quota.get("requests_limit") or 1, 1)
-        right.append(
-            (
-                f"· Hi-Rez {quota['requests_today']:,} / "
-                f"{quota.get('requests_limit', 0):,}",
-                HEALTHY if share < 0.6 else LATE,
-            )
-        )
-
-    tracker = (status or {}).get("tracker") or {}
-    standdown = tracker.get("standdown") if isinstance(tracker, dict) else None
-    if isinstance(standdown, dict):
-        if standdown.get("active"):
-            minutes = int((standdown.get("remaining_seconds") or 0) / 60)
-            right.append((f"× tracker.gg blocked · {minutes}m left", REFUSE))
-        else:
-            right.append(("· tracker.gg clear", HEALTHY))
-
-    return left, right
-
-
-def render(status: Dict[str, Any], stats: Dict[str, Any]) -> bytes:
-    """A 1200×630 PNG of the current state."""
+def render() -> bytes:
+    """A 1200×630 PNG previewing the game."""
     image = Image.new("RGB", (WIDTH, HEIGHT), INK)
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
@@ -206,26 +148,14 @@ def render(status: Dict[str, Any], stats: Dict[str, Any]) -> bytes:
 
     draw.text(
         (84, 372),
-        "data & API liveness for Smite 1 and Smite 2",
+        "Smite-le · guess the daily Smite god in six clues",
         font=mono,
         fill=TEXT_2 + (255,),
     )
 
-    # Two columns: corpus facts from the left margin, health right-aligned to
-    # the rule. Right-aligned rather than at a fixed x because the left lines
-    # grow with the corpus — at 158 million records they already reached the
-    # column that was sitting at x=660 and overlapped it.
-    left, right = _facts(status, stats)
-    for index, (line, colour) in enumerate(left[:2]):
-        draw.text((84, 478 + index * 40), line, font=small, fill=colour + (255,))
-    for index, (line, colour) in enumerate(right[:2]):
-        width = draw.textlength(line, font=small)
-        draw.text(
-            (WIDTH - 84 - width, 478 + index * 40),
-            line,
-            font=small,
-            fill=colour + (255,),
-        )
+    draw.text(
+        (84, 478), "a new god every day at midnight UTC", font=small, fill=DIM + (255,)
+    )
 
     draw.rectangle([84, 574, WIDTH - 84, 576], fill=RULE + (255,))
 

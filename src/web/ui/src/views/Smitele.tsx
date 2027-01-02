@@ -22,7 +22,7 @@ type SavedGame = { day: string; guesses: string[] }
 const MAX_GUESSES = 6
 const PUZZLE_EPOCH = Date.UTC(2026, 9, 7)
 const DAY_MS = 24 * 60 * 60 * 1000
-const SITE_URL = 'https://smite.diemer.codes/smitele'
+const SITE_URL = 'https://smite.diemer.codes/'
 
 function utcDay(now = new Date()) {
   return now.toISOString().slice(0, 10)

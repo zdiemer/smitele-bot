@@ -1,10 +1,16 @@
 /**
  * Shell, routing, and the freshness strip.
  *
- * The strip is above every view rather than tucked into one, because every
- * number on this site is as trustworthy as the snapshot behind it and a page
+ * Two audiences, two shells. The game is at `/`: it is what the title, the
+ * description and the preview card all promise, so a shared link has to land
+ * on it. The pipeline pages live under `/status`, behind one link in the
+ * game's masthead, with their own tabs and the freshness strip.
+ *
+ * The strip is above every status view rather than tucked into one, because
+ * every number there is as trustworthy as the snapshot behind it and a page
  * that renders confidently from a four-hour-old file is worse than one that
- * renders nothing.
+ * renders nothing. The game reads none of that snapshot, so it shows no strip
+ * and does not poll for one.
  */
 
 import { Link, match, NavLink, usePath } from './router'
@@ -20,12 +26,12 @@ import StatsView from './views/Stats'
 import Smitele from './views/Smitele'
 
 const TABS = [
-  { to: '/smitele', label: 'Smite-le' },
-  { to: '/', label: 'Overview', end: true },
-  { to: '/data', label: 'Data' },
-  { to: '/stats', label: 'Corpus' },
-  { to: '/upstreams', label: 'Upstreams' },
-  { to: '/players', label: 'Players' },
+  { to: '/', label: 'Smite-le', end: true },
+  { to: '/status', label: 'Overview', end: true },
+  { to: '/status/data', label: 'Data' },
+  { to: '/status/corpus', label: 'Corpus' },
+  { to: '/status/upstreams', label: 'Upstreams' },
+  { to: '/status/players', label: 'Players' },
 ]
 
 function Freshness({
@@ -103,50 +109,66 @@ function StatsRoute() {
   return <StatsView stats={data} />
 }
 
-function Body({ status }: { status: Status | null }) {
+function StatusBody({ status }: { status: Status | null }) {
   const { path } = usePath()
   const waiting = <Empty>Waiting for a snapshot…</Empty>
 
-  if (match('/smitele', path)) return <Smitele />
-  if (match('/', path)) return status ? <Overview status={status} /> : waiting
-  if (match('/data', path)) return status ? <Data status={status} /> : waiting
-  if (match('/upstreams', path)) return status ? <ApiHealth status={status} /> : waiting
-  if (match('/stats', path)) return <StatsRoute />
-  if (match('/players', path)) return <PlayersRoute />
+  if (match('/status', path)) return status ? <Overview status={status} /> : waiting
+  if (match('/status/data', path)) return status ? <Data status={status} /> : waiting
+  if (match('/status/upstreams', path)) return status ? <ApiHealth status={status} /> : waiting
+  if (match('/status/corpus', path)) return <StatsRoute />
+  if (match('/status/players', path)) return <PlayersRoute />
 
-  const player = match('/players/:name', path)
+  const player = match('/status/players/:name', path)
   if (player) return <PlayersRoute name={player.name} />
 
-  const smite2 = match('/smite2/:handle', path)
+  const smite2 = match('/status/smite2/:handle', path)
   if (smite2) return <PlayersRoute smite2={smite2.handle} />
 
   return <Empty>No such page.</Empty>
 }
 
-export default function App() {
+function Wordmark() {
+  // The mark and the name are one target back to the game — the convention
+  // every site has, and the one thing a reader will try after wandering in.
+  return (
+    <h1 className="wordmark">
+      <Link to="/" className="wordmark-link">
+        <Bolt />
+        <span>
+          smite<span className="host">.diemer.codes</span>
+        </span>
+      </Link>
+    </h1>
+  )
+}
+
+function GameShell() {
+  return (
+    <div className="shell">
+      <header className="masthead">
+        <Wordmark />
+        <Link to="/status" className="masthead-link">
+          Status
+        </Link>
+      </header>
+      <Smitele />
+    </div>
+  )
+}
+
+function StatusShell() {
   const { data, error, loading, refresh } = useEndpoint<Status>('/api/status')
 
   return (
     <div className="shell">
       {/*
         The freshness strip sits in the masthead rather than below it: every
-        number on this page is exactly as trustworthy as the snapshot behind it,
-        so the age belongs next to the title, not in a bar you scroll past.
+        number on these pages is exactly as trustworthy as the snapshot behind
+        it, so the age belongs next to the title, not in a bar you scroll past.
       */}
       <header className="masthead">
-        {/*
-          The wordmark is the way back to the overview — the convention every
-          site has, and the one thing a reader will try after clicking into a
-          player. `end` so it is only marked current on the overview itself.
-        */}
-        <h1 className="wordmark">
-          <Link to="/" className="wordmark-link">
-            <Bolt />
-            <span>
-              smite<span className="host">.diemer.codes</span>
-            </span>
-          </Link>
-        </h1>
+        <Wordmark />
         <Freshness status={data} error={error} loading={loading} refresh={refresh} />
       </header>
 
@@ -158,7 +180,21 @@ export default function App() {
         ))}
       </nav>
 
-      <Body status={data} />
+      <StatusBody status={data} />
+    </div>
+  )
+}
+
+export default function App() {
+  const { path } = usePath()
+  if (match('/', path)) return <GameShell />
+  if (path === '/status' || path.startsWith('/status/')) return <StatusShell />
+  return (
+    <div className="shell">
+      <header className="masthead">
+        <Wordmark />
+      </header>
+      <Empty>No such page.</Empty>
     </div>
   )
 }

@@ -158,7 +158,7 @@ export default function Overview({ status }: { status: Status }) {
           <GameColumn title="Smite 2" game={smite2} which="smite2" />
         </Pair>
         <p className="muted" style={{ marginBottom: 0 }}>
-          <Link to="/data">full detail →</Link>
+          <Link to="/status/data">full detail →</Link>
         </p>
       </Band>
 
@@ -186,7 +186,7 @@ export default function Overview({ status }: { status: Status }) {
           )}
         </Section>
         <p className="muted" style={{ marginBottom: 0 }}>
-          <Link to="/upstreams">server status →</Link>
+          <Link to="/status/upstreams">server status →</Link>
         </p>
       </Band>
 
@@ -243,14 +243,14 @@ export default function Overview({ status }: { status: Status }) {
           )}
         </Section>
         <p className="muted" style={{ marginBottom: 0 }}>
-          <Link to="/upstreams">both block signals →</Link>
+          <Link to="/status/upstreams">both block signals →</Link>
         </p>
       </Band>
 
       <Band label="What this is" health="ok">
         <p className="prose">
           Liveness for the two data pipelines behind{' '}
-          <a href="https://github.com/zdiemer/smitele-bot">Smite-le</a>. Smite 1 comes
+          <Link to="/">Smite-le</Link>. Smite 1 comes
           from the Hi-Rez API; Smite 2 combines SmiteSource, SmitePrime and Tracker,
           with independent retries and cooldowns for each source. Everything here is
           read from a snapshot written on a schedule — this page never calls either

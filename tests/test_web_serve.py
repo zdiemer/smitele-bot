@@ -84,12 +84,12 @@ class TestApiNeverFallsThroughToTheShell:
             await client.close()
 
     async def test_a_client_route_does_get_the_shell(self, site):
-        # The mirror image: /players/foo is the SPA's own routing and must
-        # render, not 404.
+        # The mirror image: /status/players/foo is the SPA's own routing and
+        # must render, not 404.
         snapshots, dist, _ = site
         client = await client_for(snapshots, dist)
         try:
-            response = await client.get("/players/foo")
+            response = await client.get("/status/players/foo")
 
             assert response.status == 200
             assert "smite" in await response.text()
@@ -379,31 +379,30 @@ class TestPreviewCard:
         finally:
             await client.close()
 
-    async def test_it_is_cached_against_the_snapshot_not_the_request(self, site):
-        snapshots, dist, write = site
-        write(snapshot.STATUS_FILE, {"generated_at": 1000.0})
-        write(snapshot.STATS_FILE, {"generated_at": 1000.0, "games": {}})
+    async def test_it_is_drawn_once_not_per_request(self, site, monkeypatch):
+        import og
+
+        calls = []
+        real = og.render
+        monkeypatch.setattr(og, "render", lambda: calls.append(1) or real())
+        snapshots, dist, _ = site
         client = await client_for(snapshots, dist)
         try:
             first = await (await client.get("/og.png")).read()
             second = await (await client.get("/og.png")).read()
 
-            # Same snapshot, same bytes — the second request did no work.
             assert first == second
+            assert len(calls) == 1
         finally:
             await client.close()
 
-    async def test_its_cache_header_matches_the_snapshot_cadence(self, site):
-        snapshots, dist, write = site
-        write(snapshot.STATUS_FILE, {"generated_at": time.time()})
+    async def test_it_is_cached_for_a_day(self, site):
+        snapshots, dist, _ = site
         client = await client_for(snapshots, dist)
         try:
             response = await client.get("/og.png")
 
-            assert f"max-age={serve.OG_MAX_AGE}" in response.headers["Cache-Control"]
-            # A chat client caching it for a day would show a stand-down that
-            # lifted hours ago.
-            assert serve.OG_MAX_AGE <= 3600
+            assert "max-age=86400" in response.headers["Cache-Control"]
         finally:
             await client.close()
 
@@ -491,3 +490,50 @@ class TestHomeScreenIcons:
             assert "max-age=86400" in response.headers["Cache-Control"]
         finally:
             await client.close()
+
+
+class TestOldPagesRedirect:
+    """The game moved to `/` and the pipeline pages under `/status`."""
+
+    @pytest.mark.parametrize(
+        "old,new",
+        [
+            ("/smitele", "/"),
+            ("/smitele/", "/"),
+            ("/data", "/status/data"),
+            ("/stats", "/status/corpus"),
+            ("/upstreams", "/status/upstreams"),
+            ("/players", "/status/players"),
+            ("/players/Some%20One", "/status/players/Some%20One"),
+            ("/smite2/steam:123", "/status/smite2/steam:123"),
+            ("/data?x=1", "/status/data?x=1"),
+        ],
+    )
+    async def test_an_old_url_is_a_permanent_redirect(self, site, old, new):
+        snapshots, dist, _ = site
+        client = await client_for(snapshots, dist)
+        try:
+            response = await client.get(old, allow_redirects=False)
+
+            assert response.status == 301
+            assert response.headers["Location"] == new
+        finally:
+            await client.close()
+
+    @pytest.mark.parametrize(
+        "path", ["/", "/status", "/status/data", "/status/players/foo", "/players/a/b"]
+    )
+    async def test_a_current_url_is_not_redirected(self, site, path):
+        snapshots, dist, _ = site
+        client = await client_for(snapshots, dist)
+        try:
+            response = await client.get(path, allow_redirects=False)
+
+            assert response.status == 200
+        finally:
+            await client.close()
+
+    def test_no_target_can_leave_the_site(self):
+        for raw in ("/players//evil.example", "/smite2/%2F%2Fevil.example"):
+            target = serve.moved(raw)
+            assert target is None or target.startswith("/status/")
